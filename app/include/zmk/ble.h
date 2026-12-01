@@ -23,6 +23,10 @@
 void zmk_ble_clear_bonds(void);
 int zmk_ble_prof_next(void);
 int zmk_ble_prof_prev(void);
+#if IS_ENABLED(CONFIG_ZMK_BLE_KEYPRESS_RECONNECT)
+void zmk_ble_request_reconnect(void);
+#endif
+
 int zmk_ble_prof_select(uint8_t index);
 void zmk_ble_clear_all_bonds(void);
 int zmk_ble_prof_disconnect(uint8_t index);

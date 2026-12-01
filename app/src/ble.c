@@ -34,7 +34,6 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/ble.h>
 #include <zmk/keys.h>
 #include <zephyr/sys/atomic.h>
-#include <zmk/events/position_state_changed.h>
 #include <zmk/split/bluetooth/uuid.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/ble_active_profile_changed.h>
@@ -217,16 +216,11 @@ static void update_advertising_callback(struct k_work *work) { update_advertisin
 K_WORK_DEFINE(update_advertising_work, update_advertising_callback);
 
 #if IS_ENABLED(CONFIG_ZMK_BLE_KEYPRESS_RECONNECT)
-static int reconnect_on_key(const zmk_event_t *eh) {
-    const struct zmk_position_state_changed *ev = as_zmk_position_state_changed(eh);
-    if (ev && ev->state && atomic_cas(&reconnect_allowed, 0, 1)) {
+void zmk_ble_request_reconnect(void) {
+    if (atomic_cas(&reconnect_allowed, 0, 1)) {
         k_work_submit(&update_advertising_work);
     }
-    return ZMK_EV_EVENT_BUBBLE;
 }
-
-ZMK_LISTENER(ble_reconnect, reconnect_on_key);
-ZMK_SUBSCRIPTION(ble_reconnect, zmk_position_state_changed);
 #endif
 
 static void clear_profile_bond(uint8_t profile) {
