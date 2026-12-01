@@ -33,6 +33,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #include <zmk/ble.h>
 #include <zmk/keys.h>
+#include <zephyr/sys/atomic.h>
 #include <zmk/split/bluetooth/uuid.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/ble_active_profile_changed.h>
@@ -161,6 +162,9 @@ bool zmk_ble_active_profile_is_connected(void) {
     }                                                                                              \
     advertising_status = ZMK_ADV_CONN;
 
+/* Permission lasts for one reconnect attempt/session, not across link loss. */
+static atomic_t reconnect_allowed;
+
 int update_advertising(void) {
     int err = 0;
     bt_addr_le_t *addr;
@@ -169,7 +173,8 @@ int update_advertising(void) {
 
     if (zmk_ble_active_profile_is_open()) {
         desired_adv = ZMK_ADV_CONN;
-    } else if (!zmk_ble_active_profile_is_connected()) {
+    } else if ((!IS_ENABLED(CONFIG_ZMK_BLE_KEYPRESS_RECONNECT) || atomic_get(&reconnect_allowed)) &&
+               !zmk_ble_active_profile_is_connected()) {
         desired_adv = ZMK_ADV_CONN;
         // Need to fix directed advertising for privacy centrals. See
         // https://github.com/zephyrproject-rtos/zephyr/pull/14984 char
@@ -209,6 +214,14 @@ int update_advertising(void) {
 static void update_advertising_callback(struct k_work *work) { update_advertising(); }
 
 K_WORK_DEFINE(update_advertising_work, update_advertising_callback);
+
+#if IS_ENABLED(CONFIG_ZMK_BLE_KEYPRESS_RECONNECT)
+void zmk_ble_request_reconnect(void) {
+    if (atomic_cas(&reconnect_allowed, 0, 1)) {
+        k_work_submit(&update_advertising_work);
+    }
+}
+#endif
 
 static void clear_profile_bond(uint8_t profile) {
     if (bt_addr_le_cmp(&profiles[profile].peer, BT_ADDR_LE_ANY)) {
@@ -521,6 +534,10 @@ static void disconnected(struct bt_conn *conn, uint8_t reason) {
     if (info.role != BT_CONN_ROLE_PERIPHERAL) {
         LOG_DBG("SKIPPING FOR ROLE %d", info.role);
         return;
+    }
+
+    if (IS_ENABLED(CONFIG_ZMK_BLE_KEYPRESS_RECONNECT) && is_conn_active_profile(conn)) {
+        atomic_clear(&reconnect_allowed);
     }
 
     // We need to do this in a work callback, otherwise the advertising update will still see the

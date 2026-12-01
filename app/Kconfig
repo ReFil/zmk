@@ -179,6 +179,14 @@ config ZMK_BLE_EXPERIMENTAL_FEATURES
     help
       Enables experimental connection changes and security features.
 
+config ZMK_BLE_KEYPRESS_RECONNECT
+    bool "Wait for a keypress before reconnecting a paired host"
+    default n
+    help
+      Do not advertise a bonded active profile at boot or after host link
+      loss until a key is pressed. Empty profiles still advertise for pairing.
+      The first key initiates the connection and may not reach the host.
+
 config ZMK_BLE_PASSKEY_ENTRY
     bool "Require passkey entry on the keyboard to complete pairing"
     select RING_BUFFER
